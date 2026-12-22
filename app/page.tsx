@@ -11,7 +11,7 @@ import {
   saveAllCards,
 } from "./lib/storage";
 import { getTasteTag } from "./lib/taste";
-import { getLinguaNick, importLinguaWords, setLinguaNick } from "./lib/lingua";
+import { importLinguaWords, takeWordsFromAddress } from "./lib/lingua";
 
 function todayLocal(): string {
   const d = new Date();
@@ -43,32 +43,38 @@ export default function HomePage() {
     setSets(loadDailySets());
   }, []);
 
-  // 🔗 링구아 단어 가져오기 (열 때 자동 + 버튼)
-  const [linguaNick, setLinguaNickState] = useState("");
+  // 🔗 링구아 단어 받기 (링구아가 이 앱을 열 때 주소에 담아 보냄 + 링크 붙여넣기)
+  const [linguaLink, setLinguaLink] = useState("");
   const [linguaMsg, setLinguaMsg] = useState("");
 
-  const runLinguaImport = useCallback(async () => {
-    if (!getLinguaNick()) return;
-    setLinguaMsg("링구아 단어 확인 중...");
-    try {
-      const { added, skipped } = await importLinguaWords();
-      setLinguaMsg(
-        added
-          ? `✅ 링구아에서 ${added}개 가져왔어요${skipped ? ` (이미 있거나 넣을 칸이 없는 ${skipped}개 제외)` : ""}`
-          : skipped
-          ? `링구아 단어 ${skipped}개는 이미 단어장에 있거나 넣을 칸이 없어서 건너뛰었어요`
-          : "새로 가져올 링구아 단어가 없어요 (이미 다 가져왔어요)"
-      );
-      refresh();
-    } catch (e) {
-      setLinguaMsg(`❌ ${(e as Error).message}`);
-    }
-  }, [refresh]);
+  const runLinguaImport = useCallback(
+    (text: string) => {
+      try {
+        const { added, skipped } = importLinguaWords(text);
+        setLinguaMsg(
+          added
+            ? `✅ 링구아에서 ${added}개 받았어요${skipped ? ` (이미 있거나 넣을 칸이 없는 ${skipped}개 제외)` : ""}`
+            : `링구아 단어 ${skipped}개는 이미 단어장에 있거나 넣을 칸이 없어서 건너뛰었어요`
+        );
+        setLinguaLink("");
+        refresh();
+      } catch (e) {
+        setLinguaMsg(`❌ ${(e as Error).message}`);
+      }
+    },
+    [refresh]
+  );
 
   useEffect(() => {
     refresh();
-    setLinguaNickState(getLinguaNick());
-    runLinguaImport();
+    // 이미 열려 있는 창으로 링크가 들어오면 화면이 새로 열리지 않고 주소만 바뀌므로 그때도 확인
+    const receive = () => {
+      const sent = takeWordsFromAddress();
+      if (sent) runLinguaImport(sent);
+    };
+    receive();
+    window.addEventListener("hashchange", receive);
+    return () => window.removeEventListener("hashchange", receive);
   }, [refresh, runLinguaImport]);
 
   const addNewCard = useCallback(() => {
@@ -199,30 +205,29 @@ export default function HomePage() {
 
         {/* 🔗 링구아 연결 */}
         <section className="mt-6 rounded-2xl bg-white ring-1 ring-slate-200 p-5">
-          <h2 className="text-lg font-semibold text-slate-900">🔗 링구아 단어 가져오기</h2>
+          <h2 className="text-lg font-semibold text-slate-900">🔗 링구아 단어 받기</h2>
           <p className="mt-1 text-sm text-slate-600">
-            링구아에서 저장한 단어가 이 단어장을 열 때 자동으로 오늘 세트에 들어와요. 링구아 별명을 한 번만 적어주세요.
+            링구아 단어장에서 "단어장 앱으로 보내기"를 누르면 오늘 세트에 들어와요. 안 되면 "보낼 링크 복사"를 누르고 여기에 붙여넣어 주세요.
           </p>
           <div className="mt-3 flex gap-2">
             <input
               className="h-11 flex-1 min-w-0 rounded-xl ring-1 ring-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-slate-400"
-              placeholder="링구아 별명"
-              value={linguaNick}
-              onChange={(e) => setLinguaNickState(e.target.value)}
+              placeholder="링구아에서 복사한 링크"
+              value={linguaLink}
+              onChange={(e) => setLinguaLink(e.target.value)}
             />
             <button
               type="button"
               onClick={() => {
-                if (!linguaNick.trim()) { setLinguaMsg("별명을 적어주세요"); return; }
-                setLinguaNick(linguaNick);
-                runLinguaImport();
+                if (!linguaLink.trim()) { setLinguaMsg("링크를 붙여넣어 주세요"); return; }
+                runLinguaImport(linguaLink);
               }}
               className="h-11 px-4 rounded-xl
               bg-[color:var(--chef-olive)] text-white text-sm font-semibold
               hover:bg-[color:var(--chef-olive-hover)]
               active:opacity-90 transition"
             >
-              가져오기
+              받기
             </button>
           </div>
           {linguaMsg ? <p className="mt-2 text-xs text-slate-600">{linguaMsg}</p> : null}
@@ -234,7 +239,7 @@ export default function HomePage() {
               hover:bg-[color:var(--chef-olive-hover)]
               active:opacity-90 transition"
             >
-              🍽 가져온 카드 보기 (오늘 {today} 세트)
+              🍽 받은 카드 보기 (오늘 {today} 세트)
             </Link>
           ) : null}
         </section>
